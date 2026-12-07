@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cosplan"
+version = "0.1.0"
+description = "Local-first cosplay build planner for parts, materials, budgets, drying time, and convention deadlines."
+readme = "README.md"
+requires-python = ">=3.9"
+license = {file = "LICENSE"}
+authors = [{name = "Asdale Dynamics, LLC"}]
+keywords = ["cosplay", "planner", "budget", "convention", "cli"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Environment :: Console",
+  "Topic :: Home Automation",
+]
+dependencies = []
+
+[project.scripts]
+cosplan = "cosplan.cli:main"
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[tool.setuptools.packages.find]
+include = ["cosplan*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
