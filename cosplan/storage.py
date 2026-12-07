@@ -18,6 +18,10 @@ def load_project(path: str | os.PathLike[str]) -> Project:
         raise ProjectError(
             f"No project file at {file_path}. Run 'cosplan init' first."
         ) from exc
+    except UnicodeError as exc:
+        raise ProjectError(
+            f"{file_path} is not valid UTF-8 text: {exc}"
+        ) from exc
     except OSError as exc:
         raise ProjectError(f"Could not read {file_path}: {exc}") from exc
 
@@ -25,7 +29,10 @@ def load_project(path: str | os.PathLike[str]) -> Project:
         data = json.loads(raw)
     except json.JSONDecodeError as exc:
         raise ProjectError(f"{file_path} is not valid JSON: {exc}") from exc
-    return Project.from_dict(data)
+    try:
+        return Project.from_dict(data)
+    except ProjectError as exc:
+        raise ProjectError(f"{file_path}: {exc}") from exc
 
 
 def save_project(project: Project, path: str | os.PathLike[str]) -> None:

@@ -45,6 +45,20 @@ def _non_negative(value: Any, label: str) -> float:
     return number
 
 
+def _non_negative_int(value: Any, label: str) -> int:
+    if isinstance(value, bool):
+        raise ProjectError(f"{label} must be a whole number")
+    try:
+        number = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ProjectError(f"{label} must be a whole number") from exc
+    if isinstance(value, float) and value != number:
+        raise ProjectError(f"{label} must be a whole number")
+    if number < 0:
+        raise ProjectError(f"{label} cannot be negative")
+    return number
+
+
 @dataclass
 class MaterialNeed:
     """A reference from a costume part to a material and quantity."""
@@ -161,6 +175,7 @@ class Project:
     buffer_days: int = 2
     hours_per_day: float = 2.0
     currency: str = "USD"
+    budget: float = 0.0
     parts: list[Part] = field(default_factory=list)
     materials: list[Material] = field(default_factory=list)
 
@@ -220,6 +235,7 @@ class Project:
             "buffer_days": self.buffer_days,
             "hours_per_day": self.hours_per_day,
             "currency": self.currency,
+            "budget": self.budget,
             "parts": [part.to_dict() for part in self.parts],
             "materials": [material.to_dict() for material in self.materials],
         }
@@ -233,18 +249,29 @@ class Project:
             raise ProjectError(
                 f"Unsupported schema version {version!r}; expected {_SCHEMA_VERSION}"
             )
-        project = cls(
-            name=str(data.get("name", "Untitled Costume")),
-            con_name=str(data.get("con_name", "")),
-            con_date=str(data.get("con_date", "")),
-            buffer_days=int(data.get("buffer_days", 2)),
-            hours_per_day=float(data.get("hours_per_day", 2.0)),
-            currency=str(data.get("currency", "USD")),
-            parts=[Part.from_dict(item) for item in data.get("parts", [])],
-            materials=[
-                Material.from_dict(item) for item in data.get("materials", [])
-            ],
-        )
+        try:
+            project = cls(
+                name=str(data.get("name", "Untitled Costume")),
+                con_name=str(data.get("con_name", "")),
+                con_date=str(data.get("con_date", "")),
+                buffer_days=_non_negative_int(
+                    data.get("buffer_days", 2), "buffer_days"
+                ),
+                hours_per_day=_non_negative(
+                    data.get("hours_per_day", 2.0), "hours_per_day"
+                ),
+                currency=str(data.get("currency", "USD")),
+                budget=_non_negative(data.get("budget", 0.0), "budget"),
+                parts=[Part.from_dict(item) for item in data.get("parts", [])],
+                materials=[
+                    Material.from_dict(item)
+                    for item in data.get("materials", [])
+                ],
+            )
+        except ProjectError:
+            raise
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ProjectError(f"Invalid project data: {exc}") from exc
         validate_project(project)
         return project
 
@@ -292,12 +319,17 @@ def validate_project(project: Project) -> None:
         raise ProjectError("Project name cannot be empty")
     if project.con_date:
         parse_date(project.con_date)
-    if project.buffer_days < 0:
-        raise ProjectError("buffer_days cannot be negative")
+    project.buffer_days = _non_negative_int(
+        project.buffer_days, "buffer_days"
+    )
+    project.hours_per_day = _non_negative(
+        project.hours_per_day, "hours_per_day"
+    )
     if project.hours_per_day <= 0:
         raise ProjectError("hours_per_day must be greater than zero")
     if not project.currency.strip():
         raise ProjectError("currency cannot be empty")
+    project.budget = _non_negative(project.budget, "budget")
 
     part_slugs: set[str] = set()
     for part in project.parts:

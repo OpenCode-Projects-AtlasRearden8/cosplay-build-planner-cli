@@ -118,6 +118,26 @@ def test_shopping_list_excludes_fully_owned_materials():
     assert "Silver paint" not in text
 
 
+def test_budget_target_appears_in_shopping_and_status():
+    project = export_project()
+    project.budget = 50.0
+
+    shopping_text = shopping_markdown(project)
+    status_text = status_markdown(
+        project, build_schedule(project, today=dt.date(2026, 5, 20))
+    )
+    shopping_payload = json.loads(shopping_json(project))
+
+    assert "**Target budget:** $50.00 ($14.00 under)" in shopping_text
+    assert "**Target budget:** $50.00 ($14.00 under)" in status_text
+    assert shopping_payload["target_budget"]["target"] == 50.0
+    assert shopping_payload["target_budget"]["difference"] == 14.0
+
+    project.budget = 30.0
+    over_text = shopping_markdown(project)
+    assert "**Target budget:** $30.00 ($6.00 over)" in over_text
+
+
 def test_shopping_markdown_handles_full_inventory():
     project = Project(name="Done shopping")
     project.add_material(Material(name="Thread", quantity=1, have=1, unit_cost=3))

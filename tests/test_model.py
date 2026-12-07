@@ -103,6 +103,22 @@ def test_removing_a_dependency_cleans_references():
     validate_project(project)
 
 
+def test_budget_round_trips_through_json_shape():
+    project = sample_project()
+    project.budget = 150.0
+    restored = Project.from_dict(project.to_dict())
+    assert restored.budget == 150.0
+
+
+def test_malformed_project_data_raises_project_error():
+    with pytest.raises(ProjectError, match="buffer_days"):
+        Project.from_dict({"name": "Broken", "buffer_days": "two"})
+    with pytest.raises(ProjectError, match="whole number"):
+        Project.from_dict({"name": "Broken", "buffer_days": 2.5})
+    with pytest.raises(ProjectError, match="budget"):
+        Project.from_dict({"name": "Broken", "budget": -5})
+
+
 def test_material_costs_and_buy_quantity():
     material = Material(
         name="Wig fiber",

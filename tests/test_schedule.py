@@ -2,6 +2,7 @@ import datetime as dt
 
 from cosplan.model import Material, Part, Project
 from cosplan.schedule import (
+    budget_status,
     budget_summary,
     build_schedule,
     days_until_con,
@@ -126,6 +127,26 @@ def test_budget_summary_tracks_owned_and_remaining():
         "owned": 15.0,
         "remaining": 15.0,
     }
+
+
+def test_budget_status_compares_planned_total_to_target():
+    project = schedule_project()
+    project.add_material(Material(name="Foam", quantity=4, have=1, unit_cost=5))
+    project.budget = 30
+    status = budget_status(project)
+    assert status == {
+        "target": 30.0,
+        "planned": 20.0,
+        "difference": 10.0,
+        "over": False,
+    }
+
+    project.budget = 15
+    assert budget_status(project)["over"] is True
+    assert budget_status(project)["difference"] == -5.0
+
+    project.budget = 0
+    assert budget_status(project) is None
 
 
 def test_days_until_con_counts_calendar_days():

@@ -166,3 +166,17 @@ def budget_summary(project: Project) -> dict[str, float]:
         "owned": owned,
         "remaining": remaining,
     }
+
+
+def budget_status(project: Project) -> dict[str, float] | None:
+    """Compare the planned material total with the optional target budget."""
+    if project.budget <= 0:
+        return None
+    planned = budget_summary(project)["planned"]
+    difference = round(project.budget - planned, 2)
+    return {
+        "target": round(project.budget, 2),
+        "planned": planned,
+        "difference": difference,
+        "over": difference < 0,
+    }

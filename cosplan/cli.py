@@ -116,6 +116,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         buffer_days=args.buffer_days,
         hours_per_day=args.hours_per_day,
         currency=args.currency,
+        budget=args.budget,
     )
     validate_project(project)
     save_project(project, target)
@@ -132,6 +133,7 @@ def cmd_config(args: argparse.Namespace) -> int:
         "buffer_days",
         "hours_per_day",
         "currency",
+        "budget",
     ):
         value = getattr(args, attribute, None)
         if value is not None:
@@ -167,6 +169,43 @@ def cmd_part_add(args: argparse.Namespace) -> int:
     validate_project(project)
     save_project(project, args.data)
     print(f"Added part {part.name!r} ({part.slug}).")
+    return 0
+
+
+def cmd_part_edit(args: argparse.Namespace) -> int:
+    project = _load(args)
+    part = project.part_by_slug(args.name_or_slug)
+
+    if args.work_hours is not None:
+        part.work_hours = args.work_hours
+    if args.dry_hours is not None:
+        part.dry_hours = args.dry_hours
+    if args.status is not None:
+        part.status = args.status
+    if args.notes is not None:
+        part.notes = args.notes
+
+    if args.no_dependencies:
+        part.depends_on = []
+    elif args.depends_on is not None:
+        part.depends_on = [
+            project.part_by_slug(reference).slug
+            for reference in args.depends_on
+        ]
+
+    if args.no_materials:
+        part.materials = []
+    elif args.material is not None:
+        needs: list[MaterialNeed] = []
+        for raw in args.material:
+            reference, quantity = _split_material_arg(raw)
+            material = project.material_by_slug(reference)
+            needs.append(MaterialNeed(material=material.slug, quantity=quantity))
+        part.materials = needs
+
+    validate_project(project)
+    save_project(project, args.data)
+    print(f"Updated part {part.name!r}.")
     return 0
 
 
@@ -229,6 +268,19 @@ def cmd_material_add(args: argparse.Namespace) -> int:
     validate_project(project)
     save_project(project, args.data)
     print(f"Added material {material.name!r} ({material.slug}).")
+    return 0
+
+
+def cmd_material_edit(args: argparse.Namespace) -> int:
+    project = _load(args)
+    material = project.material_by_slug(args.name_or_slug)
+    for attribute in ("category", "unit", "quantity", "have", "unit_cost"):
+        value = getattr(args, attribute, None)
+        if value is not None:
+            setattr(material, attribute, value)
+    validate_project(project)
+    save_project(project, args.data)
+    print(f"Updated material {material.name!r}.")
     return 0
 
 
@@ -373,6 +425,7 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("--buffer-days", type=int, default=2, help="Days to reserve before the con")
     init.add_argument("--hours-per-day", type=float, default=2.0, help="Build hours per day")
     init.add_argument("--currency", default="USD", help="Currency code (default: USD)")
+    init.add_argument("--budget", type=float, default=0.0, help="Optional total budget target")
     init.add_argument("--force", action="store_true", help="Overwrite an existing plan")
     init.set_defaults(func=cmd_init)
 
@@ -383,6 +436,7 @@ def build_parser() -> argparse.ArgumentParser:
     config.add_argument("--buffer-days", type=int, default=None)
     config.add_argument("--hours-per-day", type=float, default=None)
     config.add_argument("--currency", default=None)
+    config.add_argument("--budget", type=float, default=None)
     config.set_defaults(func=cmd_config)
 
     part = subparsers.add_parser("part", help="Manage costume parts")
@@ -409,6 +463,38 @@ def build_parser() -> argparse.ArgumentParser:
     part_add.add_argument("--notes", default="")
     part_add.set_defaults(func=cmd_part_add)
 
+    part_edit = part_sub.add_parser("edit", help="Update a part's time, status, links, or notes")
+    part_edit.add_argument("name_or_slug")
+    part_edit.add_argument("--work-hours", type=float, default=None)
+    part_edit.add_argument("--dry-hours", type=float, default=None)
+    part_edit.add_argument("--status", choices=STATUSES, default=None)
+    part_edit.add_argument("--notes", default=None)
+    part_edit.add_argument(
+        "--depends-on",
+        action="append",
+        default=None,
+        metavar="PART",
+        help="Replace dependencies with the listed parts",
+    )
+    part_edit.add_argument(
+        "--no-dependencies",
+        action="store_true",
+        help="Remove all dependencies",
+    )
+    part_edit.add_argument(
+        "--material",
+        action="append",
+        default=None,
+        metavar="MATERIAL:QTY",
+        help="Replace material links with the listed materials",
+    )
+    part_edit.add_argument(
+        "--no-materials",
+        action="store_true",
+        help="Remove all material links",
+    )
+    part_edit.set_defaults(func=cmd_part_edit)
+
     part_status = part_sub.add_parser("status", help="Set a part's status")
     part_status.add_argument("name_or_slug")
     part_status.add_argument("status", choices=STATUSES)
@@ -432,6 +518,17 @@ def build_parser() -> argparse.ArgumentParser:
     material_add.add_argument("--have", type=float, default=0.0)
     material_add.add_argument("--unit-cost", type=float, default=0.0)
     material_add.set_defaults(func=cmd_material_add)
+
+    material_edit = material_sub.add_parser(
+        "edit", help="Update a material's stock, cost, unit, or category"
+    )
+    material_edit.add_argument("name_or_slug")
+    material_edit.add_argument("--category", default=None)
+    material_edit.add_argument("--unit", default=None)
+    material_edit.add_argument("--quantity", type=float, default=None)
+    material_edit.add_argument("--have", type=float, default=None)
+    material_edit.add_argument("--unit-cost", type=float, default=None)
+    material_edit.set_defaults(func=cmd_material_edit)
 
     material_list = material_sub.add_parser("list", help="List materials")
     material_list.set_defaults(func=cmd_material_list)

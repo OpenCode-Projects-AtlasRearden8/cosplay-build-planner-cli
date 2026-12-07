@@ -6,7 +6,7 @@ import json
 from typing import Any
 
 from .model import Project
-from .schedule import ScheduleResult, budget_summary
+from .schedule import ScheduleResult, budget_status, budget_summary
 
 _CURRENCY_SYMBOLS = {"USD": "$", "EUR": "EUR ", "GBP": "GBP "}
 
@@ -39,6 +39,21 @@ def _dependency_names(project: Project, part) -> str:
         except Exception:
             names.append(slug)
     return ", ".join(names)
+
+
+def _budget_target_text(project: Project, money) -> str | None:
+    status = budget_status(project)
+    if status is None:
+        return None
+    if status["over"]:
+        return (
+            f"**Target budget:** {money(status['target'])} "
+            f"({money(abs(status['difference']))} over)"
+        )
+    return (
+        f"**Target budget:** {money(status['target'])} "
+        f"({money(status['difference'])} under)"
+    )
 
 
 def _countdown_text(result: ScheduleResult) -> str:
@@ -192,12 +207,16 @@ def shopping_items(project: Project) -> list[dict[str, Any]]:
 
 def shopping_to_dict(project: Project) -> dict[str, Any]:
     totals = budget_summary(project)
-    return {
+    payload = {
         "project": project.name,
         "currency": project.currency,
         "totals": totals,
         "items": shopping_items(project),
     }
+    status = budget_status(project)
+    if status is not None:
+        payload["target_budget"] = status
+    return payload
 
 
 def shopping_json(project: Project) -> str:
@@ -211,6 +230,9 @@ def shopping_markdown(project: Project) -> str:
 
     lines: list[str] = [f"# Shopping list: {project.name}", ""]
     lines.append(f"**Planned budget:** {money(totals['planned'])}")
+    target_line = _budget_target_text(project, money)
+    if target_line:
+        lines.append(target_line)
     lines.append(f"**Already owned:** {money(totals['owned'])}")
     lines.append(f"**Left to spend:** {money(totals['remaining'])}")
     lines.append("")
@@ -260,6 +282,9 @@ def status_markdown(project: Project, result: ScheduleResult) -> str:
         f"**Budget:** {money(totals['planned'])} planned, "
         f"{money(totals['remaining'])} left to spend"
     )
+    target_line = _budget_target_text(project, money)
+    if target_line:
+        lines.append(target_line)
     if result.entries:
         lines.append(
             f"**Schedule:** {result.earliest_start.isoformat()} to "
